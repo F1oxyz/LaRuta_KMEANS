@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La Ruta — Optimización Logística Urbana</title>
+  <link rel="preload" href="/fonts/ragick.otf" as="font" type="font/otf" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
+</head>
+<body>
+  <!-- Pantalla inicial de carga con la identidad tipográfica Ragick -->
+  <div id="app-splash" class="splash-overlay {% if result or error %}is-hidden{% endif %}" aria-hidden="true">
+    <div class="splash-brand-name">La Ruta</div>
+    <div class="splash-tagline">Inteligencia geográfica de última milla · Nueva York</div>
+  </div>
+
+  <div class="screen-frame">
+    <!-- Barra superior: Botón Sol/Luna separado arriba a la izquierda + Navbar redondeado al centro -->
+    <header class="top-header-bar">
+      <button
+        id="theme-toggle-btn"
+        type="button"
+        class="theme-orb-btn"
+        title="Cambiar entre modo claro y modo oscuro"
+        aria-label="Cambiar modo de color"
+      >
+        <!-- Luna (visible en modo claro) -->
+        <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <!-- Sol (visible en modo oscuro) -->
+        <svg class="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+      </button>
+
+      <!-- Navbar píldora centrado con solo el icono de carrito y selector deslizable -->
+      <nav class="pill-navbar" aria-label="Navegación principal">
+        <span class="nav-cart-badge" title="La Ruta">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1" y="4" width="14" height="12" rx="2"></rect>
+            <path d="M15 8h4l3 3.5V16h-7V8z"></path>
+            <circle cx="5.5" cy="18" r="2"></circle>
+            <circle cx="18.5" cy="18" r="2"></circle>
+          </svg>
+        </span>
+
+        <div class="nav-tabs-track" role="tablist">
+          <div id="nav-glider" class="nav-glider" aria-hidden="true"></div>
+          <button
+            type="button"
+            class="nav-pill-tab is-active"
+            role="tab"
+            aria-selected="true"
+            data-panel="panel-inicio"
+          >
+            Inicio
+          </button>
+          <button
+            type="button"
+            class="nav-pill-tab"
+            role="tab"
+            aria-selected="false"
+            data-panel="panel-registro"
+          >
+            Registro
+          </button>
+          <button
+            type="button"
+            class="nav-pill-tab"
+            role="tab"
+            aria-selected="false"
+            data-panel="panel-datos"
+          >
+            Datos
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Card principal única en pantalla -->
+    <main class="main-card-shell">
+      <!-- PESTAÑA 1: INICIO (Card dividida horizontalmente en Izquierda y Derecha) -->
+      <section id="panel-inicio" class="tab-panel is-active" aria-label="Inicio y cálculo de despacho">
+        <div class="horizontal-split">
+          <!-- LADO IZQUIERDO: Verde muy pastel casi blanco — Formulario + Selector en mapa -->
+          <form id="dispatch-form" method="post" action="{{ url_for('index') }}" class="split-left">
+            <div>
+              <div class="d-flex align-items-center justify-content-between">
+                <span class="brand-mini-wordmark">La Ruta</span>
+                <span class="subtle-caption tabular">{{ zones|length }} zonas activas en NYC</span>
+              </div>
+              <h1 class="section-heading">¿A dónde va este pedido?</h1>
+              <p class="subtle-caption">
+                Ingresa las coordenadas o abre el mapa interactivo con las zonas sombreadas para elegir el destino.
+              </p>
+            </div>
+
+            <div
+              id="form-error-banner"
+              class="error-msg-box {% if not error %}d-none{% endif %}"
+              role="alert"
+            >
+              {{ error or '' }}
+            </div>
+
+            <div class="left-body-zone">
+              <!-- Botón para volver secundario el formulario y desplegar el mapa izquierdo -->
+              <button
+                id="btn-toggle-picker"
+                type="button"
+                class="btn-toggle-picker-map"
+                aria-expanded="false"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span id="picker-btn-label">Seleccionar el punto en el mapa</span>
+              </button>
+
+              <!-- Puntos rápidos de referencia en NYC -->
+              <div class="sample-chips" role="group" aria-label="Puntos de ejemplo en Nueva York">
+                {% for ex in examples %}
+                <button
+                  type="button"
+                  class="sample-chip"
+                  title="{{ ex.title }} ({{ ex.subtitle }})"
+                  data-title="{{ ex.title }}"
+                  data-latitude="{{ '%.4f'|format(ex.latitude) }}"
+                  data-longitude="{{ '%.4f'|format(ex.longitude) }}"
+                  data-hour="{{ ex.hour }}"
+                >
+                  {{ ex.short }}
+                  <span class="visually-hidden">{{ ex.title }}</span>
+                </button>
+                {% endfor %}
+              </div>
+
+              <!-- Campos de Latitud, Longitud y Hora (se compactan como secundarios cuando el mapa se abre) -->
+              <div class="coords-fields-box">
+                <div>
+                  <label for="latitude-input" class="form-mini-label">Latitud ({{ bounds.lat[0] }}–{{ bounds.lat[1] }})</label>
+                  <input
+                    id="latitude-input"
+                    class="clean-input tabular"
+                    name="latitude"
+                    type="number"
+                    step="0.0001"
+                    min="{{ bounds.lat[0] }}"
+                    max="{{ bounds.lat[1] }}"
+                    placeholder="Ej. 40.7484"
+                    value="{{ form_values.latitude }}"
+                    required
+                  >
+                </div>
+
+                <div>
+                  <label for="longitude-input" class="form-mini-label">Longitud ({{ bounds.lon[0] }}–{{ bounds.lon[1] }})</label>
+                  <input
+                    id="longitude-input"
+                    class="clean-input tabular"
+                    name="longitude"
+                    type="number"
+                    step="0.0001"
+                    min="{{ bounds.lon[0] }}"
+                    max="{{ bounds.lon[1] }}"
+                    placeholder="Ej. -73.9857"
+                    value="{{ form_values.longitude }}"
+                    required
+                  >
+                </div>
+
+                <div class="field-full-span">
+                  <label for="hour-select" class="form-mini-label">Franja horaria del pedido</label>
+                  <select id="hour-select" class="clean-select tabular" name="hour" required>
+                    {% for h_val, h_label in hours %}
+                    <option value="{{ h_val }}" {% if form_values.hour == (h_val|string) %}selected{% endif %}>
+                      {{ h_label }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+
+              <!-- Mapa selector dentro del mismo lado izquierdo con zonas encendidas por defecto -->
+              <div id="left-picker-wrap" class="left-picker-map-box">
+                <span id="picker-hint-pill" class="picker-map-hint">
+                  Haz clic sobre cualquier zona sombreada para llenar el formulario
+                </span>
+                <div id="picker-map" role="application" aria-label="Mapa para seleccionar punto de entrega"></div>
+              </div>
+            </div>
+
+            <!-- Botones inferiores izquierdos: Calcular y Limpiar -->
+            <div class="left-actions-footer">
+              <button id="btn-calcular" type="submit" class="btn-calcular">
+                Calcular
+              </button>
+              <button id="btn-limpiar" type="button" class="btn-limpiar">
+                Limpiar
+              </button>
+            </div>
+          </form>
+
+          <!-- LADO DERECHO: Verde pastel más intenso — Espera con dato curioso o Resultado + Ruta punteada -->
+          <div class="split-right">
+            <!-- Estado en espera (antes de presionar Calcular) -->
+            <div
+              id="right-waiting-state"
+              class="right-waiting-box {% if result %}d-none{% endif %}"
+            >
+              <div class="waiting-cart-icon" aria-hidden="true">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="1" y="4" width="14" height="12" rx="2"></rect>
+                  <path d="M15 8h4l3 3.5V16h-7V8z"></path>
+                  <circle cx="5.5" cy="18" r="2"></circle>
+                  <circle cx="18.5" cy="18" r="2"></circle>
+                </svg>
+              </div>
+              <p class="waiting-title">Listo para calcular tu ruta óptima</p>
+              <div
+                id="curious-fact-card"
+                class="curious-fact-card"
+                title="Haz clic para ver otro dato curioso del proyecto"
+              >
+                <span class="curious-tag">Dato curioso del proyecto</span>
+                <p id="curious-fact-text" class="curious-text">
+                  El modelo K-Means analizó 564,094 viajes reales en Nueva York sin etiquetas previas para encontrar matemáticamente dónde ubicar cada Dark Store.
+                </p>
+              </div>
+            </div>
+
+            <!-- Estado con información calculada + mapa inferior con ruta punteada y "Simulación de entrega" -->
+            <div
+              id="right-result-state"
+              class="right-result-box {% if not result %}d-none{% endif %}"
+              aria-live="polite"
+            >
+              <div class="result-summary-card">
+                <span class="res-zone-badge">Despacho / Zona asignada</span>
+                <h2 id="res-zone-title" class="res-zone-title">
+                  {% if result %}{{ result.profile }}{% else %}-{% endif %}
+                </h2>
+                <p id="res-instruction-text" class="res-instruction">
+                  {% if result %}{{ result.action }}{% else %}-{% endif %}
+                </p>
+
+                <div class="res-metrics-row tabular">
+                  <div>
+                    <div class="res-metric-label">Distancia de entrega</div>
+                    <div id="res-dist-km" class="res-metric-primary">
+                      {% if result %}{{ '%.2f'|format(result.distance_km) }} km{% else %}0.00 km{% endif %}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="res-metric-label">Llegada estimada</div>
+                    <div id="res-eta-min" class="res-metric-primary">
+                      {% if result %}{{ result.eta_minutes }} min{% else %}0 min{% endif %}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="res-metric-label">Ahorro logístico</div>
+                    <div id="res-savings-km" class="res-metric-secondary">
+                      {% if result %}+{{ '%.1f'|format(result.savings_km) }} km{% else %}+0.0 km{% endif %}
+                    </div>
+                  </div>
+                </div>
+
+                <div id="res-centroid-footnote" class="res-centroid-footnote tabular">
+                  {% if result %}
+                    Precisión del centroide: Lat {{ '%.4f'|format(result.centroid[0]) }}, Lon {{ '%.4f'|format(result.centroid[1]) }} · Distancia al centroide: {{ '%.3f'|format(result.distance) }}
+                  {% else %}
+                    Precisión del centroide: - · Distancia al centroide: -
+                  {% endif %}
+                </div>
+              </div>
+
+              <!-- Mapa inferior derecho con zonas encendidas, ruta punteada inicial y botón "Simulación de entrega" -->
+              <div class="result-map-container">
+                <div id="result-map" role="application" aria-label="Mapa de ruta punteada y simulación de entrega"></div>
+                <button
+                  id="btn-start-simulation"
+                  type="button"
+                  class="btn-simulacion-entrega"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="1" y="4" width="14" height="12" rx="2"></rect>
+                    <path d="M15 8h4l3 3.5V16h-7V8z"></path>
+                    <circle cx="5.5" cy="18" r="2"></circle>
+                    <circle cx="18.5" cy="18" r="2"></circle>
+                  </svg>
+                  <span id="btn-sim-label">Simulación de entrega</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 2: REGISTRO (Historial de consultas en MySQL) -->
+      <section id="panel-registro" class="tab-panel" aria-label="Registro histórico en MySQL">
+        <div class="inner-panel-scroll">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+              <span class="res-zone-badge">Persistencia MySQL · historial_segmentacion</span>
+              <h2 class="section-heading mb-0">Registro de consultas calculadas</h2>
+              <p class="subtle-caption">
+                Cada pedido evaluado queda almacenado automáticamente. Puedes volver a cargarlo en Inicio con un clic.
+              </p>
+            </div>
+          </div>
+
+          <div class="data-card p-0 overflow-hidden">
+            <div class="table-responsive">
+              <table class="table-clean-green">
+                <thead>
+                  <tr>
+                    <th scope="col">Zona / Despacho</th>
+                    <th scope="col">Coordenadas (Lat, Lon)</th>
+                    <th scope="col">Horario</th>
+                    <th scope="col" class="text-end">Distancia</th>
+                    <th scope="col" class="text-end">Dist. centroide</th>
+                    <th scope="col" class="text-end">Fecha</th>
+                    <th scope="col" class="text-end">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="mysql-history-tbody">
+                  {% if history %}
+                    {% for item in history %}
+                    <tr>
+                      <td class="fw-medium">{{ item.profile }}</td>
+                      <td class="tabular">{{ '%.4f'|format(item.latitude) }}, {{ '%.4f'|format(item.longitude) }}</td>
+                      <td class="tabular">{{ item.franja_horaria|hour_label }}</td>
+                      <td class="tabular text-end fw-medium">{{ '%.2f'|format(item|history_km) }} km</td>
+                      <td class="tabular text-end">{{ '%.3f'|format(item.distance) }}</td>
+                      <td class="tabular text-end small">
+                        {{ item.created_at.strftime('%Y-%m-%d %H:%M:%S') if item.created_at else '-' }}
+                      </td>
+                      <td class="text-end">
+                        <button
+                          type="button"
+                          class="btn-table-action replay-row-btn"
+                          data-lat="{{ item.latitude }}"
+                          data-lon="{{ item.longitude }}"
+                          data-hour="{{ item.franja_horaria }}"
+                          data-clat="{{ item.centroid_latitude }}"
+                          data-clon="{{ item.centroid_longitude }}"
+                          data-profile="{{ item.profile }}"
+                          data-action="{{ item.action }}"
+                          data-dist="{{ item.distance }}"
+                          data-km="{{ '%.2f'|format(item|history_km) }}"
+                        >
+                          Cargar en Inicio
+                        </button>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  {% else %}
+                    <tr id="empty-history-row">
+                      <td colspan="7" class="text-center py-4 text-secondary">
+                        Aún no hay registros guardados. Calcula un pedido en la pestaña Inicio para registrar el primero.
+                      </td>
+                    </tr>
+                  {% endif %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 3: DATOS (Gráficas animadas K-Means, explicación sencilla y sección avanzada) -->
+      <section id="panel-datos" class="tab-panel" aria-label="Datos entrenados y gráficas K-Means">
+        <div class="inner-panel-scroll">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+              <span class="res-zone-badge">Aprendizaje No Supervisado · K-Means</span>
+              <h2 class="section-heading mb-0">¿Cómo se eligieron las zonas y centroides?</h2>
+              <p class="subtle-caption">
+                Análisis sobre {{ '{:,}'.format(lab_data.total_clean_records) if lab_data.total_clean_records else 'miles de' }} registros históricos limpios en Nueva York.
+              </p>
+            </div>
+            <button id="replay-lab-btn" type="button" class="btn-table-action px-3 py-1">
+              Animar gráficas
+            </button>
+          </div>
+
+          <!-- Explicación sencilla arriba -->
+          <div class="row g-2 mb-3">
+            <div class="col-md-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">1. Datos sin etiquetas previas</div>
+                <p class="subtle-caption">
+                  El modelo recibió únicamente latitud, longitud y hora de miles de viajes limpios, descubriendo por sí solo dónde se concentra la demanda.
+                </p>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">2. Elección de K = {{ lab_data.selected_k or 3 }} zonas</div>
+                <p class="subtle-caption">
+                  El Método del Codo y el Coeficiente de Silueta demostraron que 3 almacenes dividen la ciudad con máxima claridad sin duplicar costos.
+                </p>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">3. Centroides como Dark Stores</div>
+                <p class="subtle-caption">
+                  Cada centroide (Z1, Z2, Z3) marca la coordenada GPS exacta desde la cual los carritos recorren la menor distancia promedio.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tres gráficas animadas -->
+          <div class="row g-3 mb-3">
+            <div class="col-lg-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">Método del Codo (Inercia)</div>
+                <div class="lab-chart-box">
+                  <canvas id="canvas-elbow" aria-label="Gráfica animada del Método del Codo"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">Coeficiente de Silueta</div>
+                <div class="lab-chart-box">
+                  <canvas id="canvas-silhouette" aria-label="Gráfica animada del Coeficiente de Silueta"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="data-card h-100">
+                <div class="fw-semibold small mb-1">Clústeres y Centroides</div>
+                <div class="lab-chart-box">
+                  <canvas id="canvas-clusters" aria-label="Mapa animado de clústeres y centroides"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="data-card mb-3">
+            <h3 class="h6 fw-semibold mb-2">Centros de distribución descubiertos</h3>
+            <div class="table-responsive">
+              <table class="table-clean-green">
+                <thead>
+                  <tr>
+                    <th scope="col">Zona</th>
+                    <th scope="col">Corredor</th>
+                    <th scope="col">Centroide (Lat, Lon)</th>
+                    <th scope="col">Pico horario</th>
+                    <th scope="col" class="text-end">Proporción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for z in (lab_data.zones if lab_data.zones else zones) %}
+                  <tr>
+                    <td class="fw-semibold tabular">{{ z.code }}</td>
+                    <td>{{ z.corridor }}</td>
+                    <td class="tabular">{{ '%.4f'|format(z.latitude) }}, {{ '%.4f'|format(z.longitude) }}</td>
+                    <td class="tabular">{{ z.peak_window }}</td>
+                    <td class="tabular text-end">
+                      {% if z.share_pct is defined %}{{ z.share_pct }}%{% else %}Activa{% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Explicación más avanzada un poco escondida abajo -->
+          <details class="advanced-fold">
+            <summary>
+              <span>Fundamento técnico y artefactos exportados (StandardScaler + K-Means)</span>
+            </summary>
+            <div class="p-3">
+              <p class="subtle-caption mb-3">
+                Se eliminó la columna <code>Base</code> del dataset original para preservar el aprendizaje no supervisado, se aplicó <code>StandardScaler</code> (<code>scaler.joblib</code>) para homogeneizar escalas antes de calcular distancias euclidianas en 3 dimensiones, y se serializó el modelo óptimo en <code>modelo_kmeans.joblib</code> junto con su respaldo en las tablas <code>historial_limpio</code> e <code>historial_segmentacion</code> de MySQL.
+              </p>
+              {% if charts_ready %}
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <img src="{{ url_for('artifact_image', filename='geographic_map.png') }}" alt="Mapa geográfico exportado" class="artifact-img-preview" loading="lazy">
+                </div>
+                <div class="col-md-4">
+                  <img src="{{ url_for('artifact_image', filename='elbow.png') }}" alt="Gráfica del Codo exportada" class="artifact-img-preview" loading="lazy">
+                </div>
+                <div class="col-md-4">
+                  <img src="{{ url_for('artifact_image', filename='clusters_3d.png') }}" alt="Proyección 3D exportada" class="artifact-img-preview" loading="lazy">
+                </div>
+              </div>
+              {% endif %}
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script id="initial-app-data" type="application/json">
+    {{ {
+      "zones": zones,
+      "lab": lab_data,
+      "bounds": bounds,
+      "initialResult": result,
+      "cartoKey": carto_api_key
+    } | tojson }}
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/simulator.js') }}"></script>
+</body>
+</html>
