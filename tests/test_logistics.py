@@ -72,6 +72,8 @@ def test_index_renders_la_ruta_presets_lab_and_safe_chart_route(trained_app):
     assert "¿A dónde va este pedido?".encode("utf-8") in page.data
     assert "Seleccionar el punto en el mapa".encode("utf-8") in page.data
     assert "Simulación de entrega".encode("utf-8") in page.data
+    assert b"cluster-zoom-in" in page.data
+    assert b"Z2 Azul" in page.data
     assert "Entrega corporativa en Midtown".encode("utf-8") in page.data
     assert "Centros de distribución descubiertos".encode("utf-8") in page.data
 

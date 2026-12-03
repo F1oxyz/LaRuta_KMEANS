@@ -33,16 +33,16 @@ CHART_FILES = frozenset(
     }
 )
 
-# Paleta verde pastel, salvia y bosque coherente con la identidad visual de "La Ruta".
+# Paleta diferenciada para clústeres: Verde, Azul y Naranja (más colores de respaldo si K > 3).
 CLUSTER_PALETTE = [
-    "#1B4332",
-    "#52B788",
-    "#80B918",
-    "#2D6A4F",
-    "#74C69D",
-    "#52796F",
+    "#1F9D6B",
+    "#2563EB",
+    "#EA580C",
+    "#0D9488",
+    "#7C3AED",
+    "#D97706",
     "#354F52",
-    "#95D5B2",
+    "#0284C7",
 ]
 
 # Escenarios reales preconfigurados para pruebas en un clic sin memorizar coordenadas.

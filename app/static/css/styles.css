@@ -834,13 +834,82 @@ body {
 .lab-chart-box {
   position: relative;
   width: 100%;
-  height: 195px;
+  height: 210px;
 }
 
 .lab-chart-box canvas {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+#canvas-clusters {
+  cursor: grab;
+  border-radius: 10px;
+}
+
+#canvas-clusters.is-dragging {
+  cursor: grabbing;
+}
+
+/* Controles de acercar/alejar y leyenda de colores en Clústeres y Centroides */
+.cluster-zoom-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.zoom-mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--left-half-bg);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.zoom-mini-btn:hover {
+  background-color: var(--green-mid);
+  border-color: var(--green-mid);
+  color: #ffffff;
+}
+
+.zoom-reset-btn {
+  width: auto;
+  padding: 0 0.48rem;
+  font-size: 0.69rem;
+  font-weight: 500;
+}
+
+.cluster-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.3rem;
+}
+
+.legend-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
 }
 
 .table-clean-green {

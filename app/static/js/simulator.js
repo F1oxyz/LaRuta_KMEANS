@@ -707,8 +707,17 @@ document.addEventListener("DOMContentLoaded", () => {
       line: dark ? "#74C69D" : "#1B4332",
       barIdle: dark ? "rgba(116,198,157,0.28)" : "#D7EFD0",
       barSelected: dark ? "#B7E4C7" : "#2D6A4F",
-      clusters: dark ? ["#B7E4C7", "#52B788", "#74C69D"] : ["#1B4332", "#40916C", "#74C69D"],
+      // Colores bien diferenciados: Z1 Verde, Z2 Azul, Z3 Naranja
+      clusters: dark
+        ? ["#34D399", "#60A5FA", "#FB923C", "#2DD4BF", "#A78BFA"]
+        : ["#1F9D6B", "#2563EB", "#EA580C", "#0D9488", "#7C3AED"],
     };
+  };
+
+  const formatCompactTick = (val, barMode) => {
+    if (barMode) return val.toFixed(2);
+    if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}k`;
+    return val.toFixed(0);
   };
 
   const drawMetricChart = (canvas, xs, ys, selectedK, progress, barMode = false) => {
@@ -717,23 +726,34 @@ document.addEventListener("DOMContentLoaded", () => {
     const pal = getChartColors();
     ctx.clearRect(0, 0, w, h);
 
-    const pad = { top: 18, right: 16, bottom: 26, left: 42 };
+    const pad = { top: 20, right: 18, bottom: 26, left: 44 };
     const pw = w - pad.left - pad.right;
     const ph = h - pad.top - pad.bottom;
-    const minY = Math.min(...ys) * 0.94;
-    const maxY = Math.max(...ys) * 1.04;
+    const minVal = Math.min(...ys);
+    const maxVal = Math.max(...ys);
+    const span = Math.max(1e-6, maxVal - minVal);
+    const minY = barMode ? Math.max(0, minVal - span * 0.35) : minVal - span * 0.1;
+    const maxY = maxVal + span * 0.14;
 
     const toX = (i) => pad.left + (i / Math.max(1, xs.length - 1)) * pw;
     const toY = (v) => pad.top + ph - ((v - minY) / Math.max(1e-6, maxY - minY)) * ph;
 
+    // Líneas guía horizontales y etiquetas del eje Y
     ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
+    ctx.font = '9.5px "Lexend", sans-serif';
     for (let g = 0; g <= 3; g++) {
-      const gy = pad.top + (g / 3) * ph;
+      const ratio = g / 3;
+      const gy = pad.top + ratio * ph;
+      const tickVal = maxY - ratio * (maxY - minY);
       ctx.beginPath();
       ctx.moveTo(pad.left, gy);
       ctx.lineTo(w - pad.right, gy);
       ctx.stroke();
+
+      ctx.fillStyle = pal.muted;
+      ctx.textAlign = "right";
+      ctx.fillText(formatCompactTick(tickVal, barMode), pad.left - 6, gy + 3);
     }
 
     ctx.fillStyle = pal.muted;
@@ -761,92 +781,295 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       });
     } else {
-      const maxIdx = (xs.length - 1) * progress;
+      const selIndex = xs.indexOf(selectedK);
+      if (selIndex >= 0 && progress > 0.5) {
+        ctx.save();
+        ctx.strokeStyle = pal.barSelected;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(toX(selIndex), pad.top);
+        ctx.lineTo(toX(selIndex), pad.top + ph);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Interpolación exacta punto por punto usando ys[prev] -> ys[i]
+      const totalSegs = Math.max(1, xs.length - 1);
+      const exactPos = totalSegs * progress;
+      const fullSegs = Math.floor(exactPos);
+      const segFrac = exactPos - fullSegs;
+
       ctx.strokeStyle = pal.line;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
       ctx.beginPath();
-      xs.forEach((_, i) => {
-        if (i <= Math.ceil(maxIdx)) {
-          const frac = i > maxIdx ? maxIdx - Math.floor(maxIdx) : 1;
-          const prev = Math.max(0, i - 1);
-          const x = toX(prev) + (toX(i) - toX(prev)) * frac;
-          const y = toY(ys[prev]) + (toY(ys[i]) - toY(prev)) * frac;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-      });
+      ctx.moveTo(toX(0), toY(ys[0]));
+
+      for (let i = 1; i <= Math.min(totalSegs, fullSegs); i++) {
+        ctx.lineTo(toX(i), toY(ys[i]));
+      }
+      if (fullSegs < totalSegs && segFrac > 0) {
+        const xA = toX(fullSegs);
+        const yA = toY(ys[fullSegs]);
+        const xB = toX(fullSegs + 1);
+        const yB = toY(ys[fullSegs + 1]);
+        ctx.lineTo(xA + (xB - xA) * segFrac, yA + (yB - yA) * segFrac);
+      }
       ctx.stroke();
 
       xs.forEach((k, i) => {
-        if (i <= maxIdx + 0.05) {
+        if (i <= exactPos + 0.04) {
           const x = toX(i);
           const y = toY(ys[i]);
-          ctx.fillStyle = k === selectedK ? pal.barSelected : pal.line;
+          const isOpt = k === selectedK;
+          ctx.fillStyle = isOpt ? pal.barSelected : pal.line;
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.arc(x, y, k === selectedK ? 6 : 3.8, 0, Math.PI * 2);
+          ctx.arc(x, y, isOpt ? 6.2 : 4.2, 0, Math.PI * 2);
           ctx.fill();
-          if (k === selectedK && progress > 0.75) {
+          ctx.stroke();
+
+          if (isOpt && progress > 0.75) {
             ctx.fillStyle = pal.text;
             ctx.font = '600 10.5px "Lexend", sans-serif';
             ctx.textAlign = "left";
-            ctx.fillText(`Óptimo K=${k}`, x + 8, y - 5);
+            ctx.fillText(`Óptimo K=${k}`, x + 9, y - 6);
           }
         }
       });
     }
   };
 
-  const drawClustersCanvas = (canvas, points, zones, progress) => {
+  // Estado interactivo de Zoom y Paneo para la gráfica de Clústeres y Centroides
+  const clusterZoomState = {
+    scale: 1,
+    panX: 0,
+    panY: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  };
+
+  const zoomResetBtn = document.getElementById("cluster-zoom-reset");
+  const updateZoomBadge = () => {
+    if (zoomResetBtn) {
+      zoomResetBtn.textContent = `${clusterZoomState.scale.toFixed(clusterZoomState.scale === 1 ? 0 : 1)}x`;
+    }
+  };
+
+  const drawClustersCanvas = (canvas, points, zones, progress = 1) => {
     if (!canvas || !points?.length) return;
     const { ctx, w, h } = setupCanvas(canvas);
     const pal = getChartColors();
     ctx.clearRect(0, 0, w, h);
 
-    const pad = 16;
-    const minLon = -74.06;
-    const maxLon = -73.74;
+    // Recorte dentro del área del gráfico
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(2, 2, w - 4, h - 4);
+    ctx.clip();
+
+    // Cuadrícula sutil de fondo
+    ctx.strokeStyle = pal.grid;
+    ctx.lineWidth = 1;
+    for (let gx = 1; gx <= 3; gx++) {
+      const x = (gx / 4) * w;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let gy = 1; gy <= 2; gy++) {
+      const y = (gy / 3) * h;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    const pad = 20;
+    const minLon = -74.05;
+    const maxLon = -73.75;
     const minLat = 40.62;
     const maxLat = 40.86;
-    const toX = (lon) => pad + ((lon - minLon) / (maxLon - minLon)) * (w - pad * 2);
-    const toY = (lat) => h - pad - ((lat - minLat) / (maxLat - minLat)) * (h - pad * 2);
+
+    const baseX = (lon) => pad + ((lon - minLon) / (maxLon - minLon)) * (w - pad * 2);
+    const baseY = (lat) => h - pad - ((lat - minLat) / (maxLat - minLat)) * (h - pad * 2);
+
+    const cxMid = w / 2;
+    const cyMid = h / 2;
+    const toX = (lon) => (baseX(lon) - cxMid) * clusterZoomState.scale + cxMid + clusterZoomState.panX;
+    const toY = (lat) => (baseY(lat) - cyMid) * clusterZoomState.scale + cyMid + clusterZoomState.panY;
 
     const limit = Math.floor(points.length * progress);
+    const dotRadius = Math.min(4.2, 2.5 + Math.log2(clusterZoomState.scale) * 0.45);
+
     for (let i = 0; i < limit; i++) {
       const pt = points[i];
       const px = toX(pt.lon);
       const py = toY(pt.lat);
-      if (px < 3 || px > w - 3 || py < 3 || py > h - 3) continue;
+      if (px < -6 || px > w + 6 || py < -6 || py > h + 6) continue;
       ctx.fillStyle = pal.clusters[pt.cluster % pal.clusters.length];
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.72;
       ctx.beginPath();
-      ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+      ctx.arc(px, py, dotRadius, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    (zones || []).forEach((z) => {
+    // Desplazamientos separados para que Z2 y Z3 en Manhattan nunca se encimen
+    const labelOffsets = [
+      [11, -9],
+      [-34, 15],
+      [12, -13],
+      [-32, -12],
+    ];
+
+    (zones || []).forEach((z, idx) => {
       const cx = toX(z.longitude);
       const cy = toY(z.latitude);
-      ctx.fillStyle = "rgba(64, 145, 108, 0.25)";
-      ctx.beginPath();
-      ctx.arc(cx, cy, 9 * progress + 3, 0, Math.PI * 2);
-      ctx.fill();
+      const cColor = pal.clusters[z.cluster % pal.clusters.length];
 
-      ctx.fillStyle = "#18201B";
+      // Halo del color de su propio clúster
+      ctx.fillStyle = cColor;
+      ctx.globalAlpha = 0.22;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10 * progress + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (progress > 0.65) {
+        const [ox, oy] = labelOffsets[idx % labelOffsets.length];
+        const lx = cx + ox;
+        const ly = cy + oy;
+
+        // Línea guía hacia la etiqueta Z1/Z2/Z3
+        ctx.strokeStyle = cColor;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+
+        const tagW = 24;
+        const tagH = 16;
+        const rx = ox < 0 ? lx - tagW + 4 : lx - 2;
+        const ry = ly - tagH / 2;
+
+        ctx.fillStyle = "#141E17";
+        ctx.strokeStyle = cColor;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, tagW, tagH, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = '600 10px "Lexend", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText(z.code, rx + tagW / 2, ry + 11.5);
+      }
+
+      // Centroide central nítido
+      ctx.fillStyle = "#141E17";
       ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
-      if (progress > 0.65) {
-        ctx.fillStyle = pal.text;
-        ctx.font = '600 10.5px "Lexend", sans-serif';
-        ctx.fillText(z.code, cx + 8, cy + 3);
-      }
     });
+
+    ctx.restore();
   };
+
+  const redrawClustersImmediate = () => {
+    const cClust = document.getElementById("canvas-clusters");
+    const lab = appData.lab || {};
+    if (!cClust) return;
+    drawClustersCanvas(cClust, lab.sample_points || [], lab.zones || appData.zones, 1);
+    updateZoomBadge();
+  };
+
+  const applyClusterZoom = (factor, anchorX = null, anchorY = null) => {
+    const cClust = document.getElementById("canvas-clusters");
+    if (!cClust) return;
+    const rect = cClust.getBoundingClientRect();
+    const w = rect.width || 300;
+    const h = rect.height || 210;
+    const ax = anchorX !== null ? anchorX : w / 2;
+    const ay = anchorY !== null ? anchorY : h / 2;
+
+    const prevScale = clusterZoomState.scale;
+    const nextScale = Math.min(12, Math.max(1, prevScale * factor));
+    if (nextScale === prevScale) return;
+
+    const ratio = nextScale / prevScale;
+    const cxMid = w / 2;
+    const cyMid = h / 2;
+
+    clusterZoomState.panX = (ax - cxMid) * (1 - ratio) + clusterZoomState.panX * ratio;
+    clusterZoomState.panY = (ay - cyMid) * (1 - ratio) + clusterZoomState.panY * ratio;
+    clusterZoomState.scale = nextScale;
+
+    if (nextScale === 1) {
+      clusterZoomState.panX = 0;
+      clusterZoomState.panY = 0;
+    }
+    redrawClustersImmediate();
+  };
+
+  document.getElementById("cluster-zoom-in")?.addEventListener("click", () => applyClusterZoom(1.45));
+  document.getElementById("cluster-zoom-out")?.addEventListener("click", () => applyClusterZoom(1 / 1.45));
+  zoomResetBtn?.addEventListener("click", () => {
+    clusterZoomState.scale = 1;
+    clusterZoomState.panX = 0;
+    clusterZoomState.panY = 0;
+    redrawClustersImmediate();
+  });
+
+  const clusterCanvasEl = document.getElementById("canvas-clusters");
+  if (clusterCanvasEl) {
+    clusterCanvasEl.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.preventDefault();
+        const rect = clusterCanvasEl.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const factor = ev.deltaY < 0 ? 1.22 : 1 / 1.22;
+        applyClusterZoom(factor, mx, my);
+      },
+      { passive: false }
+    );
+
+    clusterCanvasEl.addEventListener("mousedown", (ev) => {
+      clusterZoomState.dragging = true;
+      clusterZoomState.lastX = ev.clientX;
+      clusterZoomState.lastY = ev.clientY;
+      clusterCanvasEl.classList.add("is-dragging");
+    });
+
+    window.addEventListener("mousemove", (ev) => {
+      if (!clusterZoomState.dragging) return;
+      const dx = ev.clientX - clusterZoomState.lastX;
+      const dy = ev.clientY - clusterZoomState.lastY;
+      clusterZoomState.lastX = ev.clientX;
+      clusterZoomState.lastY = ev.clientY;
+      clusterZoomState.panX += dx;
+      clusterZoomState.panY += dy;
+      redrawClustersImmediate();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!clusterZoomState.dragging) return;
+      clusterZoomState.dragging = false;
+      clusterCanvasEl.classList.remove("is-dragging");
+    });
+  }
 
   let labAnimId = null;
   const animateLabCharts = () => {
